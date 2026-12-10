@@ -1,0 +1,484 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Model Results Viewer</title>
+<style>
+  :root {
+    --bg: #f4f5f7;
+    --surface: #ffffff;
+    --text: #1a1d21;
+    --muted: #5b6470;
+    --border: #d9dee5;
+    --accent: #2563eb;
+    --accent-hover: #1d4ed8;
+    --media-bg: #14171b;
+    --placeholder-bg: #eef1f5;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #101216;
+      --surface: #1a1e24;
+      --text: #e8eaed;
+      --muted: #9aa3af;
+      --border: #2e353f;
+      --accent: #3b82f6;
+      --accent-hover: #60a5fa;
+      --placeholder-bg: #232933;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.45;
+  }
+  header {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    padding: 16px 20px;
+  }
+  header h1 { font-size: 1.3rem; margin: 0 0 4px; }
+  .subtitle { margin: 0 0 12px; color: var(--muted); font-size: 0.92rem; max-width: 760px; }
+  .controls { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+  #pickBtn {
+    background: var(--accent);
+    color: #ffffff;
+    border: none;
+    border-radius: 8px;
+    padding: 10px 18px;
+    font-size: 0.98rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  #pickBtn:hover { background: var(--accent-hover); }
+  #pickBtn:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  #status { color: var(--muted); font-size: 0.92rem; }
+  main { padding: 20px; }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: 18px;
+    align-items: start;
+  }
+  .sample-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px;
+    min-width: 0;
+  }
+  .sample-card h2 {
+    font-size: 1.05rem;
+    margin: 0 0 12px;
+    overflow-wrap: anywhere;
+  }
+  .sample-card h3 {
+    font-size: 0.9rem;
+    margin: 16px 0 8px;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+  figure { margin: 0 0 12px; }
+  figure img {
+    display: block;
+    width: 100%;
+    max-height: 320px;
+    object-fit: contain;
+    background: var(--media-bg);
+    border-radius: 8px;
+  }
+  figcaption {
+    font-size: 0.8rem;
+    color: var(--muted);
+    margin-top: 4px;
+    overflow-wrap: anywhere;
+  }
+  audio { width: 100%; }
+  .placeholder {
+    background: var(--placeholder-bg);
+    color: var(--muted);
+    border-radius: 8px;
+    padding: 12px;
+    font-size: 0.9rem;
+    margin: 0 0 12px;
+  }
+  .other-list { list-style: none; margin: 0; padding: 0; }
+  .other-list li { border-top: 1px solid var(--border); padding: 8px 0; }
+  .other-list li:first-child { border-top: none; }
+  .other-list summary { cursor: pointer; overflow-wrap: anywhere; font-size: 0.92rem; }
+  .other-list .meta { color: var(--muted); font-size: 0.8rem; margin-left: 6px; }
+  .preview {
+    background: var(--placeholder-bg);
+    border-radius: 8px;
+    padding: 10px;
+    font-size: 0.82rem;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    max-height: 260px;
+    overflow: auto;
+    margin: 8px 0;
+  }
+  .download-link { font-size: 0.88rem; color: var(--accent); }
+  .empty {
+    max-width: 640px;
+    margin: 24px auto;
+    background: var(--surface);
+    border: 1px dashed var(--border);
+    border-radius: 12px;
+    padding: 24px;
+    color: var(--muted);
+  }
+  .empty h2 { color: var(--text); margin-top: 0; font-size: 1.1rem; }
+  .empty code {
+    background: var(--placeholder-bg);
+    padding: 1px 6px;
+    border-radius: 4px;
+    font-size: 0.88em;
+  }
+  section.root-files { margin-bottom: 24px; }
+  section.root-files > h2 { font-size: 1.1rem; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Model Results Viewer</h1>
+  <p class="subtitle">Choose the root results folder. Every subfolder inside it is rendered as one card with its image and audio.</p>
+  <div class="controls">
+    <button id="pickBtn" type="button">Choose results folder</button>
+    <input id="folderInput" type="file" webkitdirectory directory multiple hidden>
+    <span id="status" role="status" aria-live="polite">No folder selected yet.</span>
+  </div>
+</header>
+<main>
+  <div id="emptyState" class="empty">
+    <h2>Nothing loaded yet</h2>
+    <p>Click <strong>Choose results folder</strong> and select the root folder containing your model results. The expected structure is:</p>
+    <p><code>root / sample-folder / image.jpg</code><br>
+       <code>root / sample-folder / audio.wav</code><br>
+       <code>root / sample-folder / notes.txt (optional)</code></p>
+    <p>To rescan after a new model run, pick the folder again. Use Chrome or Edge for folder selection.</p>
+  </div>
+  <section id="ungroupedSection" class="root-files" hidden>
+    <h2>Files directly in the selected folder</h2>
+    <div id="ungroupedGrid" class="grid"></div>
+  </section>
+  <div id="grid" class="grid"></div>
+</main>
+<script>
+(function () {
+  "use strict";
+
+  var IMAGE_EXTENSIONS = { ".jpg": true, ".jpeg": true, ".png": true };
+  var AUDIO_EXTENSIONS = { ".wav": true, ".mp3": true };
+  var SYSTEM_FILES = { "thumbs.db": true, ".ds_store": true, "desktop.ini": true, "ehthumbs.db": true };
+  var TEXT_PREVIEW_LIMIT = 1024 * 1024;
+
+  var currentObjectUrls = [];
+
+  function naturalCompare(a, b) {
+    return String(a).localeCompare(String(b), undefined, { numeric: true, sensitivity: "base" });
+  }
+
+  function extensionOf(fileName) {
+    var name = String(fileName || "");
+    var dot = name.lastIndexOf(".");
+    if (dot <= 0) { return ""; }
+    return name.slice(dot).toLowerCase();
+  }
+
+  function classifyByName(fileName) {
+    var ext = extensionOf(fileName);
+    if (IMAGE_EXTENSIONS[ext]) { return "images"; }
+    if (AUDIO_EXTENSIONS[ext]) { return "audios"; }
+    return "others";
+  }
+
+  function isSystemFile(fileName) {
+    var lower = String(fileName || "").toLowerCase();
+    return Boolean(SYSTEM_FILES[lower]) || lower.indexOf("~$") === 0;
+  }
+
+  function makeBucket() {
+    return { images: [], audios: [], others: [] };
+  }
+
+  function bucketCount(bucket) {
+    return bucket.images.length + bucket.audios.length + bucket.others.length;
+  }
+
+  function addToBucket(bucket, entry) {
+    bucket[classifyByName(entry.fileName)].push(entry);
+  }
+
+  function sortBucket(bucket) {
+    ["images", "audios", "others"].forEach(function (key) {
+      bucket[key].sort(function (a, b) {
+        return naturalCompare(a.sortKey, b.sortKey);
+      });
+    });
+  }
+
+  function buildCatalogue(files) {
+    var list = Array.prototype.slice.call(files || []);
+    var samplesByName = {};
+    var sampleList = [];
+    var ungrouped = makeBucket();
+    var skippedCount = 0;
+    var foldedCount = 0;
+    var rootName = "";
+
+    list.forEach(function (file) {
+      var relativePath = file.webkitRelativePath || file.name || "";
+      var parts = relativePath.split(/[\\/]+/).filter(function (part) { return part.length > 0; });
+      if (parts.length === 0) { skippedCount += 1; return; }
+      if (!rootName && parts.length > 1) { rootName = parts[0]; }
+
+      var fileName = parts[parts.length - 1];
+      if (isSystemFile(fileName)) { skippedCount += 1; return; }
+
+      var isFolded = parts.length > 3;
+      var entry = {
+        file: file,
+        fileName: fileName,
+        relativePath: relativePath,
+        subPath: isFolded ? parts.slice(2, parts.length - 1).join("/") : "",
+        sizeBytes: typeof file.size === "number" ? file.size : 0,
+        sortKey: parts.slice(1).join("/")
+      };
+
+      if (parts.length <= 2) {
+        addToBucket(ungrouped, entry);
+        return;
+      }
+      if (isFolded) { foldedCount += 1; }
+
+      var folderName = parts[1];
+      var sample = samplesByName[folderName];
+      if (!sample) {
+        sample = { folderName: folderName, images: [], audios: [], others: [] };
+        samplesByName[folderName] = sample;
+        sampleList.push(sample);
+      }
+      addToBucket(sample, entry);
+    });
+
+    sampleList.sort(function (a, b) { return naturalCompare(a.folderName, b.folderName); });
+    sampleList.forEach(sortBucket);
+    sortBucket(ungrouped);
+
+    return {
+      rootName: rootName,
+      samples: sampleList,
+      ungrouped: ungrouped,
+      skippedCount: skippedCount,
+      foldedCount: foldedCount
+    };
+  }
+
+  function createObjectUrl(file) {
+    var url = URL.createObjectURL(file);
+    currentObjectUrls.push(url);
+    return url;
+  }
+
+  function revokeAllObjectUrls() {
+    currentObjectUrls.forEach(function (url) { URL.revokeObjectURL(url); });
+    currentObjectUrls = [];
+  }
+
+  function formatBytes(bytes) {
+    if (!bytes && bytes !== 0) { return ""; }
+    if (bytes < 1024) { return bytes + " B"; }
+    if (bytes < 1024 * 1024) { return (bytes / 1024).toFixed(1) + " KB"; }
+    return (bytes / (1024 * 1024)).toFixed(1) + " MB";
+  }
+
+  function makeElement(tagName, className, text) {
+    var node = document.createElement(tagName);
+    if (className) { node.className = className; }
+    if (typeof text === "string") { node.textContent = text; }
+    return node;
+  }
+
+  function readFileText(file) {
+    if (typeof file.text === "function") {
+      return file.text();
+    }
+    return new Promise(function (resolve, reject) {
+      var reader = new FileReader();
+      reader.onload = function () { resolve(String(reader.result || "")); };
+      reader.onerror = function () { reject(reader.error); };
+      reader.readAsText(file);
+    });
+  }
+
+  function loadTextPreview(entry, preElement) {
+    if (preElement.dataset.loaded === "1") { return; }
+    preElement.dataset.loaded = "1";
+    if (entry.sizeBytes > TEXT_PREVIEW_LIMIT) {
+      preElement.textContent = "File is larger than 1 MB, so no preview is shown. Use the download link below to open it.";
+      return;
+    }
+    readFileText(entry.file).then(function (text) {
+      var display = text;
+      if (extensionOf(entry.fileName) === ".json" && text) {
+        try { display = JSON.stringify(JSON.parse(text), null, 2); } catch (error) { display = text; }
+      }
+      preElement.textContent = display || "(empty file)";
+    }).catch(function () {
+      preElement.textContent = "This file could not be read in the browser.";
+    });
+  }
+
+  function renderMediaList(card, entries, kind) {
+    if (entries.length === 0) {
+      card.appendChild(makeElement("p", "placeholder", kind === "images" ? "No image found in this folder." : "No audio file found in this folder."));
+      return;
+    }
+    entries.forEach(function (entry) {
+      var url = createObjectUrl(entry.file);
+      var figure = makeElement("figure");
+      var captionText = entry.subPath ? entry.subPath + "/" + entry.fileName : entry.fileName;
+      if (kind === "images") {
+        var link = makeElement("a");
+        link.href = url;
+        link.target = "_blank";
+        link.rel = "noopener";
+        link.title = "Open full size";
+        var img = makeElement("img");
+        img.src = url;
+        img.alt = entry.fileName;
+        img.loading = "lazy";
+        link.appendChild(img);
+        figure.appendChild(link);
+      } else {
+        var audio = makeElement("audio");
+        audio.controls = true;
+        audio.preload = "metadata";
+        audio.src = url;
+        figure.appendChild(audio);
+      }
+      figure.appendChild(makeElement("figcaption", null, captionText));
+      card.appendChild(figure);
+    });
+  }
+
+  function renderOthers(card, entries) {
+    if (entries.length === 0) { return; }
+    card.appendChild(makeElement("h3", null, "Other files"));
+    var list = makeElement("ul", "other-list");
+    entries.forEach(function (entry) {
+      var item = makeElement("li");
+      var details = makeElement("details");
+      var summary = makeElement("summary");
+      var label = entry.subPath ? entry.subPath + "/" + entry.fileName : entry.fileName;
+      summary.appendChild(document.createTextNode(label));
+      var metaText = formatBytes(entry.sizeBytes);
+      if (metaText) { summary.appendChild(makeElement("span", "meta", metaText)); }
+      details.appendChild(summary);
+
+      var canPreview = [".txt", ".json", ".csv"].indexOf(extensionOf(entry.fileName)) !== -1;
+      if (canPreview) {
+        var pre = makeElement("pre", "preview", "Loading preview…");
+        details.appendChild(pre);
+        details.addEventListener("toggle", function () {
+          if (details.open) { loadTextPreview(entry, pre); }
+        });
+      }
+
+      var download = makeElement("a", "download-link", "Open / download file");
+      download.href = createObjectUrl(entry.file);
+      download.download = entry.fileName;
+      download.target = "_blank";
+      download.rel = "noopener";
+      details.appendChild(download);
+
+      item.appendChild(details);
+      list.appendChild(item);
+    });
+    card.appendChild(list);
+  }
+
+  function renderCard(title, bucket) {
+    var card = makeElement("article", "sample-card");
+    card.appendChild(makeElement("h2", null, title));
+    renderMediaList(card, bucket.images, "images");
+    renderMediaList(card, bucket.audios, "audios");
+    renderOthers(card, bucket.others);
+    return card;
+  }
+
+  function renderScan(scan, totalFiles) {
+    var grid = document.getElementById("grid");
+    var ungroupedGrid = document.getElementById("ungroupedGrid");
+    var ungroupedSection = document.getElementById("ungroupedSection");
+    var emptyState = document.getElementById("emptyState");
+    var status = document.getElementById("status");
+
+    grid.replaceChildren();
+    ungroupedGrid.replaceChildren();
+
+    var ungroupedCount = bucketCount(scan.ungrouped);
+    if (ungroupedCount > 0) {
+      ungroupedGrid.appendChild(renderCard("Files directly in the selected folder", scan.ungrouped));
+      ungroupedSection.hidden = false;
+    } else {
+      ungroupedSection.hidden = true;
+    }
+
+    scan.samples.forEach(function (sample) {
+      grid.appendChild(renderCard(sample.folderName, sample));
+    });
+
+    var hasContent = scan.samples.length > 0 || ungroupedCount > 0;
+    emptyState.hidden = hasContent;
+
+    var parts = [];
+    if (scan.rootName) { parts.push("Folder: " + scan.rootName); }
+    parts.push(scan.samples.length + (scan.samples.length === 1 ? " sample folder" : " sample folders"));
+    parts.push(totalFiles + (totalFiles === 1 ? " file" : " files") + " loaded");
+    if (ungroupedCount > 0) { parts.push(ungroupedCount + " file(s) directly in root"); }
+    if (scan.foldedCount > 0) { parts.push(scan.foldedCount + " nested file(s) grouped under their sample folder"); }
+    if (scan.skippedCount > 0) { parts.push(scan.skippedCount + " system file(s) skipped"); }
+    if (!hasContent) { parts.push("no sample subfolders found"); }
+    status.textContent = parts.join(" · ");
+  }
+
+  function handleFolderSelection(input) {
+    var selected = Array.prototype.slice.call(input.files || []);
+    input.value = "";
+    if (selected.length === 0) { return; }
+    revokeAllObjectUrls();
+    var scan = buildCatalogue(selected);
+    renderScan(scan, selected.length - scan.skippedCount);
+  }
+
+  if (typeof document !== "undefined") {
+    var pickButton = document.getElementById("pickBtn");
+    var folderInput = document.getElementById("folderInput");
+    pickButton.addEventListener("click", function () { folderInput.click(); });
+    folderInput.addEventListener("change", function () { handleFolderSelection(folderInput); });
+  }
+
+  if (typeof globalThis !== "undefined") {
+    globalThis.ReaderApp = {
+      buildCatalogue: buildCatalogue,
+      classifyByName: classifyByName,
+      extensionOf: extensionOf,
+      isSystemFile: isSystemFile,
+      naturalCompare: naturalCompare
+    };
+  }
+})();
+</script>
+</body>
+</html>
